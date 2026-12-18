@@ -8,6 +8,7 @@
       body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
       .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
       input, button { padding: 0.5rem 0.75rem; font-size: 1rem; }
+      #players { margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; background: #f4f4f5; border-radius: 6px; }
       pre { background: #111; color: #eee; padding: 1rem; border-radius: 8px; min-height: 220px; overflow: auto; }
     </style>
   </head>
@@ -21,12 +22,16 @@
       <button id="btnPing" disabled>送出測試訊息</button>
     </div>
 
+    <!-- 1. 名單顯示區 -->
+    <div id="players">目前無人</div>
+
     <pre id="log"></pre>
 
     <script type="module">
       import { Client } from "https://esm.sh/@colyseus/sdk@0.18.1";
 
       const logEl = document.getElementById("log");
+      const playersEl = document.getElementById("players");
       const endpointEl = document.getElementById("endpoint");
       const roomNameEl = document.getElementById("roomName");
       const btnConnect = document.getElementById("btnConnect");
@@ -38,6 +43,13 @@
         const line = args.map((v) => (typeof v === "object" ? JSON.stringify(v) : String(v))).join(" ");
         logEl.textContent += `[${new Date().toLocaleTimeString()}] ${line}\n`;
         logEl.scrollTop = logEl.scrollHeight;
+      };
+
+      // 2. 渲染線上名單
+      const renderPlayers = (players = []) => {
+        playersEl.textContent = players.length
+          ? `在線（${players.length}）：${players.map((p) => p.sessionId).join(", ")}`
+          : "目前無人";
       };
 
       btnConnect.addEventListener("click", async () => {
@@ -56,12 +68,29 @@
             log("收到初始 State:", state);
           });
 
+          // 3. 接收後端回傳的歡迎資訊、大廳名單與 pong
+          room.onMessage("welcome", (data) => {
+            log("我的 sessionId:", data.sessionId);
+            renderPlayers(data.players);
+          });
+
+          room.onMessage("lobby_players", (data) => {
+            log(`大廳人數更新: ${data.count}`);
+            renderPlayers(data.players);
+          });
+
+          room.onMessage("pong", (data) => {
+            log("收到 pong:", data);
+          });
+
           room.onMessage("*", (type, message) => {
+            if (type === "welcome" || type === "lobby_players" || type === "pong") return;
             log("收到訊息:", type, message);
           });
 
           room.onLeave((code) => {
             btnPing.disabled = true;
+            renderPlayers([]);
             log("離開房間，code=", code);
           });
         } catch (err) {
