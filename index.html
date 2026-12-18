@@ -3,41 +3,688 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Colyseus 連線測試</title>
+    <title>Colyseus 遊戲大廳</title>
     <style>
-      body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
-      .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
-      input, button { padding: 0.5rem 0.75rem; font-size: 1rem; }
-      #players { margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; background: #f4f4f5; border-radius: 6px; }
-      pre { background: #111; color: #eee; padding: 1rem; border-radius: 8px; min-height: 220px; overflow: auto; }
+      :root {
+        --bg-top: #9cb4ff;
+        --bg-mid: #b3a4ff;
+        --bg-bottom: #a58cf5;
+        --purple-dark: #5c4b9c;
+        --purple-main: #7b63c9;
+        --purple-light: #bfb8f5;
+        --purple-border: #6f5ca8;
+        --card-bg: #f6f4ff;
+        --text-purple: #5c538c;
+        --yellow-accent: #ffdf73;
+        --yellow-dark: #e6a938;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
+        background: linear-gradient(180deg, #9fb9ff 0%, #c1b3ff 65%, #b19ff8 100%);
+        color: var(--text-purple);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding: 1.5rem;
+        position: relative;
+        overflow-x: hidden;
+      }
+
+      /* 背景裝飾：手把、雲朵與地板圓盤 */
+      .bg-decor {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 0;
+        overflow: hidden;
+      }
+
+      .bg-floor {
+        position: absolute;
+        bottom: -120px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 140vw;
+        height: 240px;
+        background: #8e82d8;
+        border-radius: 50%;
+        opacity: 0.65;
+        box-shadow: inset 0 18px 0 rgba(110, 95, 190, 0.35);
+      }
+
+      .bg-gamepad {
+        position: absolute;
+        top: 12%;
+        right: 5%;
+        width: 130px;
+        opacity: 0.25;
+        transform: rotate(-18deg);
+      }
+
+      .bg-plus {
+        position: absolute;
+        top: 16%;
+        left: 11%;
+        width: 34px;
+        height: 34px;
+        opacity: 0.28;
+      }
+
+      .app-container {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        max-width: 960px;
+        display: flex;
+        flex-direction: column;
+        gap: 1.75rem;
+      }
+
+      /* 頂部列：左上角首頁按鈕 + 中間標題橫幅 */
+      .top-bar {
+        position: relative;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 82px;
+      }
+
+      .home-btn {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 58px;
+        height: 58px;
+        border-radius: 50%;
+        background: #8375c7;
+        border: 3px solid var(--purple-dark);
+        box-shadow: 0 4px 0 rgba(92, 75, 156, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: transform 0.15s ease;
+        padding: 0;
+      }
+
+      .home-btn:hover {
+        transform: translateY(-54%);
+      }
+
+      .home-btn:active {
+        transform: translateY(-46%);
+      }
+
+      .title-banner-wrap {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+      }
+
+      .sparkle {
+        width: 34px;
+        height: 44px;
+      }
+
+      .title-banner {
+        background: linear-gradient(180deg, #8870d8 0%, #6d55b8 100%);
+        border: 4px solid var(--purple-dark);
+        border-radius: 999px;
+        padding: 0.7rem 2.6rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        box-shadow: 0 6px 0 rgba(92, 75, 156, 0.45), inset 0 4px 0 rgba(255, 255, 255, 0.2);
+      }
+
+      .title-banner h1 {
+        font-size: 2.1rem;
+        font-weight: 900;
+        color: #ffffff;
+        letter-spacing: 0.08em;
+        text-shadow: 0 3px 0 #4a3a82;
+      }
+
+      /* 隱藏原本的輸入框，但保留於 DOM 供連線腳本讀取 */
+      .hidden-config {
+        display: none;
+      }
+
+      /* 主要雙欄佈局 */
+      .main-grid {
+        display: grid;
+        grid-template-columns: 1.85fr 1fr;
+        gap: 1.5rem;
+        align-items: stretch;
+      }
+
+      @media (max-width: 768px) {
+        .main-grid {
+          grid-template-columns: 1fr;
+        }
+        .title-banner {
+          padding: 0.6rem 1.6rem;
+        }
+        .title-banner h1 {
+          font-size: 1.5rem;
+        }
+        .home-btn {
+          width: 46px;
+          height: 46px;
+        }
+      }
+
+      /* 左側：目前玩家面板 */
+      .players-panel {
+        position: relative;
+        background: #b9b1f2;
+        border: 4px solid var(--purple-border);
+        border-radius: 24px;
+        padding: 2.2rem 1.25rem 1.25rem;
+        box-shadow: 0 6px 0 rgba(92, 75, 156, 0.35);
+        display: flex;
+        flex-direction: column;
+      }
+
+      .panel-tab {
+        position: absolute;
+        top: -20px;
+        left: 24px;
+        background: #7f6ec7;
+        color: #ffffff;
+        border: 3px solid var(--purple-dark);
+        border-radius: 18px 18px 12px 12px;
+        padding: 0.35rem 1.5rem;
+        font-size: 1.2rem;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        box-shadow: 0 3px 0 rgba(92, 75, 156, 0.35);
+      }
+
+      .player-count-wrap {
+        position: absolute;
+        top: 12px;
+        right: 20px;
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 1.15rem;
+        font-weight: 800;
+        color: var(--purple-dark);
+      }
+
+      #players {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+        min-height: 270px;
+        max-height: 330px;
+        overflow-y: auto;
+        padding-right: 4px;
+      }
+
+      .player-item {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        background: var(--card-bg);
+        border-radius: 18px;
+        padding: 0.55rem 1rem;
+        box-shadow: 0 3px 0 rgba(123, 99, 201, 0.18);
+        border: 2px solid transparent;
+        transition: transform 0.15s ease;
+      }
+
+      .player-item.is-me {
+        border-color: #8b73df;
+        background: #ffffff;
+      }
+
+      .player-avatar {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: #d8d4fa;
+        border: 2px solid #8a79c9;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.7rem;
+        flex-shrink: 0;
+        overflow: hidden;
+      }
+
+      .player-name {
+        font-size: 1.2rem;
+        font-weight: 800;
+        color: var(--text-purple);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .badges-wrap {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+      }
+
+      .host-badge {
+        background: #ffe399;
+        color: #8f6218;
+        font-size: 0.9rem;
+        font-weight: 800;
+        padding: 0.25rem 0.85rem;
+        border-radius: 999px;
+      }
+
+      .me-tag {
+        background: #e1dcff;
+        color: #5c4b9c;
+        font-size: 0.8rem;
+        font-weight: 800;
+        padding: 0.2rem 0.6rem;
+        border-radius: 999px;
+      }
+
+      .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        min-height: 220px;
+        color: var(--purple-dark);
+        font-weight: 700;
+        font-size: 1.1rem;
+        opacity: 0.75;
+      }
+
+      /* 右側：加入遊戲面板 */
+      .join-panel {
+        background: var(--card-bg);
+        border: 4px solid var(--purple-border);
+        border-radius: 24px;
+        overflow: hidden;
+        box-shadow: 0 6px 0 rgba(92, 75, 156, 0.35);
+        display: flex;
+        flex-direction: column;
+      }
+
+      .join-header {
+        background: #7e6dc7;
+        color: #ffffff;
+        text-align: center;
+        padding: 0.9rem 1rem;
+        font-size: 1.4rem;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        border-bottom: 3px solid var(--purple-border);
+      }
+
+      .join-body {
+        padding: 2rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1.15rem;
+        flex: 1;
+      }
+
+      .input-label {
+        font-size: 1.35rem;
+        font-weight: 800;
+        color: var(--text-purple);
+      }
+
+      #playerName {
+        width: 100%;
+        padding: 0.85rem 1rem;
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: var(--text-purple);
+        background: #ffffff;
+        border: 3px solid #9687cf;
+        border-radius: 16px;
+        outline: none;
+        text-align: center;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      #playerName::placeholder {
+        color: #b4accf;
+      }
+
+      #playerName:focus {
+        border-color: var(--purple-main);
+        box-shadow: 0 0 0 4px rgba(123, 99, 201, 0.2);
+      }
+
+      #playerName:disabled {
+        background: #eceaf5;
+        cursor: not-allowed;
+      }
+
+      #btnConnect {
+        width: 82%;
+        padding: 0.85rem 1.5rem;
+        font-size: 1.4rem;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: #ffffff;
+        background: linear-gradient(180deg, #9579ef 0%, #7154c9 100%);
+        border: 3px solid var(--purple-dark);
+        border-radius: 18px;
+        box-shadow: 0 5px 0 #534092, inset 0 3px 0 rgba(255, 255, 255, 0.35);
+        cursor: pointer;
+        transition: all 0.15s ease;
+        margin-top: 0.35rem;
+      }
+
+      #btnConnect:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 7px 0 #534092, inset 0 3px 0 rgba(255, 255, 255, 0.45);
+      }
+
+      #btnConnect:active:not(:disabled) {
+        transform: translateY(3px);
+        box-shadow: 0 2px 0 #534092;
+      }
+
+      #btnConnect:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: var(--purple-dark);
+        background: #e9e4fc;
+        padding: 0.3rem 0.8rem;
+        border-radius: 999px;
+      }
+
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #9c94bf;
+      }
+
+      .status-pill.connected .status-dot {
+        background: #22c55e;
+        box-shadow: 0 0 6px #22c55e;
+      }
+
+      .status-pill.connecting .status-dot {
+        background: #f59e0b;
+        animation: pulse 1s infinite;
+      }
+
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.4; }
+      }
+
+      /* 底部列：左下角返回按鈕 + 測試訊息與摺疊日誌 */
+      .bottom-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 1rem;
+      }
+
+      .back-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        background: #f6f4ff;
+        color: var(--text-purple);
+        border: 3px solid var(--purple-border);
+        border-radius: 999px;
+        padding: 0.55rem 1.4rem;
+        font-size: 1.15rem;
+        font-weight: 800;
+        box-shadow: 0 4px 0 rgba(92, 75, 156, 0.35);
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+
+      .back-btn:hover {
+        transform: translateY(-2px);
+      }
+
+      .back-btn:active {
+        transform: translateY(2px);
+      }
+
+      .utility-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      #btnPing, .log-toggle-btn {
+        background: rgba(255, 255, 255, 0.75);
+        color: var(--text-purple);
+        border: 2px solid var(--purple-border);
+        border-radius: 999px;
+        padding: 0.45rem 1rem;
+        font-size: 0.9rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      #btnPing:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      /* 可展開的系統日誌面板 */
+      .log-drawer {
+        display: none;
+        background: rgba(45, 36, 82, 0.92);
+        border: 3px solid var(--purple-dark);
+        border-radius: 16px;
+        padding: 0.85rem;
+        color: #e9e4fc;
+      }
+
+      .log-drawer.open {
+        display: block;
+      }
+
+      pre#log {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.8rem;
+        line-height: 1.5;
+        max-height: 160px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+
+      /* 自訂捲軸樣式 */
+      ::-webkit-scrollbar {
+        width: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(111, 92, 168, 0.35);
+        border-radius: 4px;
+      }
     </style>
   </head>
   <body>
-    <h1>Colyseus 連線測試</h1>
-
-    <div class="row">
-      <input id="endpoint" value="wss://my-colyseus-server-hr7t.onrender.com" size="34" />
-      <input id="roomName" value="my_room" size="14" />
-      <button id="btnConnect">連線並加入房間</button>
-      <button id="btnPing" disabled>送出測試訊息</button>
+    <!-- 背景可愛裝飾 -->
+    <div class="bg-decor">
+      <div class="bg-floor"></div>
+      <svg class="bg-plus" viewBox="0 0 24 24" fill="#ffffff">
+        <path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3z" />
+      </svg>
+      <svg class="bg-gamepad" viewBox="0 0 120 80" fill="#7c8ef0">
+        <path d="M35 15h50c15 0 28 12 30 27l2 14c1 9-5 16-14 16-5 0-10-3-13-7l-6-8H26l-6 8c-3 4-8 7-13 7-9 0-15-7-14-16l2-14C7 27 20 15 35 15z" />
+        <rect x="28" y="34" width="18" height="6" rx="2" fill="#b3c3ff" />
+        <rect x="34" y="28" width="6" height="18" rx="2" fill="#b3c3ff" />
+        <circle cx="80" cy="31" r="4" fill="#b3c3ff" />
+        <circle cx="90" cy="39" r="4" fill="#b3c3ff" />
+        <circle cx="70" cy="39" r="4" fill="#b3c3ff" />
+        <circle cx="80" cy="47" r="4" fill="#b3c3ff" />
+      </svg>
     </div>
 
-    <!-- 1. 名單顯示區 -->
-    <div id="players">目前無人</div>
+    <div class="app-container">
+      <!-- 頂部首頁按鈕與遊戲大廳橫幅 -->
+      <header class="top-bar">
+        <button class="home-btn" type="button" title="回首頁" onclick="location.reload()">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="#ffffff">
+            <path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z" />
+          </svg>
+        </button>
 
-    <pre id="log"></pre>
+        <div class="title-banner-wrap">
+          <svg class="sparkle" viewBox="0 0 40 50" fill="#ffdf73">
+            <path d="M6 10 L32 22 L28 28 L3 17 Z" />
+            <path d="M4 34 L30 30 L31 37 L5 41 Z" />
+          </svg>
+
+          <div class="title-banner">
+            <svg width="46" height="32" viewBox="0 0 120 80" fill="#e9e4fc">
+              <path d="M35 10h50c16 0 29 12 31 28l2 14c1 10-6 17-15 17-6 0-11-3-14-8l-6-8H37l-6 8c-3 5-8 8-14 8-9 0-16-7-15-17l2-14C6 22 19 10 35 10z" />
+              <rect x="26" y="31" width="20" height="7" rx="3" fill="#6d55b8" />
+              <rect x="32.5" y="24.5" width="7" height="20" rx="3" fill="#6d55b8" />
+              <circle cx="80" cy="27" r="4.5" fill="#6d55b8" />
+              <circle cx="91" cy="36" r="4.5" fill="#6d55b8" />
+              <circle cx="69" cy="36" r="4.5" fill="#6d55b8" />
+              <circle cx="80" cy="45" r="4.5" fill="#6d55b8" />
+            </svg>
+            <h1>遊戲大廳</h1>
+          </div>
+
+          <svg class="sparkle" viewBox="0 0 40 50" fill="#ffdf73" style="transform: scaleX(-1);">
+            <path d="M6 10 L32 22 L28 28 L3 17 Z" />
+            <path d="M4 34 L30 30 L31 37 L5 41 Z" />
+          </svg>
+        </div>
+      </header>
+
+      <!-- 隱藏設定欄位，保持 WebSocket 連線邏輯不變 -->
+      <div class="hidden-config">
+        <input id="endpoint" value="wss://my-colyseus-server-hr7t.onrender.com" />
+        <input id="roomName" value="my_room" />
+      </div>
+
+      <!-- 主內容雙欄 -->
+      <main class="main-grid">
+        <!-- 左側：目前玩家 -->
+        <section class="players-panel">
+          <div class="panel-tab">目前玩家</div>
+          <div class="player-count-wrap">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="#5c4b9c">
+              <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
+            </svg>
+            <span id="playerCount">0 / 8</span>
+          </div>
+          <div id="players">
+            <div class="empty-state">目前尚無玩家在大廳中</div>
+          </div>
+        </section>
+
+        <!-- 右側：加入遊戲 -->
+        <section class="join-panel">
+          <div class="join-header">加入遊戲</div>
+          <div class="join-body">
+            <label for="playerName" class="input-label">輸入名字</label>
+            <input id="playerName" type="text" placeholder="請輸入名字..." maxlength="20" />
+            <button id="btnConnect">加入</button>
+            <div id="statusBadge" class="status-pill">
+              <span class="status-dot"></span>
+              <span id="statusText">尚未連線</span>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- 底部操作列 -->
+      <footer class="bottom-bar">
+        <button class="back-btn" type="button" id="btnBack">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="#5c538c">
+            <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+          </svg>
+          返回
+        </button>
+
+        <div class="utility-actions">
+          <button id="btnPing" disabled>送出測試訊息</button>
+          <button id="btnToggleLog" class="log-toggle-btn" type="button">顯示日誌</button>
+        </div>
+      </footer>
+
+      <!-- 可展開的系統日誌 -->
+      <div id="logDrawer" class="log-drawer">
+        <pre id="log"></pre>
+      </div>
+    </div>
 
     <script type="module">
       import { Client } from "https://esm.sh/@colyseus/sdk@0.18.1";
 
       const logEl = document.getElementById("log");
+      const logDrawerEl = document.getElementById("logDrawer");
+      const btnToggleLog = document.getElementById("btnToggleLog");
       const playersEl = document.getElementById("players");
+      const playerCountEl = document.getElementById("playerCount");
+      const statusBadgeEl = document.getElementById("statusBadge");
+      const statusTextEl = document.getElementById("statusText");
       const endpointEl = document.getElementById("endpoint");
       const roomNameEl = document.getElementById("roomName");
+      const playerNameEl = document.getElementById("playerName");
       const btnConnect = document.getElementById("btnConnect");
       const btnPing = document.getElementById("btnPing");
+      const btnBack = document.getElementById("btnBack");
 
+      const AVATARS = ["🐱", "🐻", "🐰", "🐧", "🐶", "🦊", "🐼", "🐸"];
       let room = null;
+
+      // 切換系統日誌顯示
+      btnToggleLog.addEventListener("click", () => {
+        const isOpen = logDrawerEl.classList.toggle("open");
+        btnToggleLog.textContent = isOpen ? "隱藏日誌" : "顯示日誌";
+      });
+
+      // 左下角返回按鈕（若在房內則離開房間）
+      btnBack.addEventListener("click", () => {
+        if (room) {
+          room.leave();
+        } else {
+          window.history.back();
+        }
+      });
+
+      // 更新連線狀態徽章 UI
+      const setStatus = (state, text) => {
+        statusBadgeEl.className = "status-pill " + (state || "");
+        statusTextEl.textContent = text;
+      };
 
       const log = (...args) => {
         const line = args.map((v) => (typeof v === "object" ? JSON.stringify(v) : String(v))).join(" ");
@@ -45,23 +692,59 @@
         logEl.scrollTop = logEl.scrollHeight;
       };
 
-      // 2. 渲染線上名單
+      // 2. 渲染線上名單（可愛動物頭像 + 房主皇冠）
       const renderPlayers = (players = []) => {
-        playersEl.textContent = players.length
-          ? `在線（${players.length}）：${players.map((p) => p.sessionId).join(", ")}`
-          : "目前無人";
+        playerCountEl.textContent = `${players.length} / 8`;
+
+        if (!players.length) {
+          playersEl.innerHTML = `<div class="empty-state">目前尚無玩家在大廳中</div>`;
+          return;
+        }
+
+        playersEl.innerHTML = players
+          .map((p, index) => {
+            const isMe = room && p.sessionId === room.sessionId;
+            const isHost = index === 0;
+            const displayName = p.name || p.sessionId;
+            const avatarEmoji = AVATARS[index % AVATARS.length];
+            return `
+              <div class="player-item ${isMe ? "is-me" : ""}">
+                <div class="player-avatar">${avatarEmoji}</div>
+                <span class="player-name">${displayName}</span>
+                <div class="badges-wrap">
+                  ${
+                    isHost
+                      ? `<svg width="26" height="22" viewBox="0 0 28 24" fill="#ffcf54" stroke="#e09a2b" stroke-width="2" stroke-linejoin="round">
+                          <path d="M3 19L1 6l7 5 6-8 6 8 7-5-2 13H3z"/>
+                        </svg>
+                        <span class="host-badge">房主</span>`
+                      : ""
+                  }
+                  ${isMe ? '<span class="me-tag">你</span>' : ""}
+                </div>
+              </div>
+            `;
+          })
+          .join("");
       };
 
       btnConnect.addEventListener("click", async () => {
         const endpoint = endpointEl.value.trim();
         const roomName = roomNameEl.value.trim() || "my_room";
+        const playerName = playerNameEl.value.trim();
 
         try {
+          playerNameEl.disabled = true;
+          btnConnect.disabled = true;
+          btnConnect.textContent = "加入中...";
+          setStatus("connecting", "連線中...");
           log("連線中...", endpoint);
           const client = new Client(endpoint);
-          room = await client.joinOrCreate(roomName);
+          room = await client.joinOrCreate(roomName, playerName ? { name: playerName } : {});
 
           btnPing.disabled = false;
+          btnConnect.textContent = "已加入";
+          setStatus("connected", "已連線至大廳");
           log(`成功進房！roomId=${room.roomId}, sessionId=${room.sessionId}`);
 
           room.onStateChange.once((state) => {
@@ -89,11 +772,20 @@
           });
 
           room.onLeave((code) => {
+            room = null;
             btnPing.disabled = true;
+            playerNameEl.disabled = false;
+            btnConnect.disabled = false;
+            btnConnect.textContent = "加入";
+            setStatus("", "已離線");
             renderPlayers([]);
             log("離開房間，code=", code);
           });
         } catch (err) {
+          playerNameEl.disabled = false;
+          btnConnect.disabled = false;
+          btnConnect.textContent = "加入";
+          setStatus("", "連線失敗");
           log("連線失敗:", err?.message || err);
         }
       });
