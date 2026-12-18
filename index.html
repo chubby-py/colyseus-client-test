@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Colyseus 連線測試</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+      .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+      input, button { padding: 0.5rem 0.75rem; font-size: 1rem; }
+      pre { background: #111; color: #eee; padding: 1rem; border-radius: 8px; min-height: 220px; overflow: auto; }
+    </style>
+  </head>
+  <body>
+    <h1>Colyseus 連線測試</h1>
+
+    <div class="row">
+      <input id="endpoint" value="ws://localhost:2567" size="34" />
+      <input id="roomName" value="my_room" size="14" />
+      <button id="btnConnect">連線並加入房間</button>
+      <button id="btnPing" disabled>送出測試訊息</button>
+    </div>
+
+    <pre id="log"></pre>
+
+    <script type="module">
+      import { Client } from "https://esm.sh/@colyseus/sdk@0.18.1";
+
+      const logEl = document.getElementById("log");
+      const endpointEl = document.getElementById("endpoint");
+      const roomNameEl = document.getElementById("roomName");
+      const btnConnect = document.getElementById("btnConnect");
+      const btnPing = document.getElementById("btnPing");
+
+      let room = null;
+
+      const log = (...args) => {
+        const line = args.map((v) => (typeof v === "object" ? JSON.stringify(v) : String(v))).join(" ");
+        logEl.textContent += `[${new Date().toLocaleTimeString()}] ${line}\n`;
+        logEl.scrollTop = logEl.scrollHeight;
+      };
+
+      btnConnect.addEventListener("click", async () => {
+        const endpoint = endpointEl.value.trim();
+        const roomName = roomNameEl.value.trim() || "my_room";
+
+        try {
+          log("連線中...", endpoint);
+          const client = new Client(endpoint);
+          room = await client.joinOrCreate(roomName);
+
+          btnPing.disabled = false;
+          log(`成功進房！roomId=${room.roomId}, sessionId=${room.sessionId}`);
+
+          room.onStateChange.once((state) => {
+            log("收到初始 State:", state);
+          });
+
+          room.onMessage("*", (type, message) => {
+            log("收到訊息:", type, message);
+          });
+
+          room.onLeave((code) => {
+            btnPing.disabled = true;
+            log("離開房間，code=", code);
+          });
+        } catch (err) {
+          log("連線失敗:", err?.message || err);
+        }
+      });
+
+      btnPing.addEventListener("click", () => {
+        if (!room) return;
+        const payload = { text: "hello from index.html" };
+        room.send("ping", payload);
+        log("已送出 ping:", payload);
+      });
+    </script>
+  </body>
+</html>
